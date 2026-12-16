@@ -102,6 +102,13 @@ The prompt is powered by [Starship](https://starship.rs/). You can customize it 
   UPDATE_CHECK="0"
   ```
 
+- **SSH Window Tint**: To tell terminal windows apart by server, give hosts a background color in `~/.config/franklin/config.env`. While `ssh` is connected the window takes that color, and it resets when you disconnect. In Ghostty the title bar follows it too. A name also matches its first label (`campfire` covers `campfire.local`); `*` colors every other host, or leave it out to keep them untinted. Use dark hex colors: the Campfire palette swatches are too light for a background.
+  ```env
+  # ~/.config/franklin/config.env
+  SSH_TINTS="campfire=#22262d,kiosk=#10222b,*=#1f1a2b"
+  ```
+  Open a new shell after editing. If a session dies without resetting the color, run `printf '\e]111\a'`. `franklin doctor` warns if `~/.franklin.local.zsh` defines its own `ssh()`, which would override this.
+
 - **Disable MOTD**: To prevent the MOTD from showing on login, set `FRANKLIN_SHOW_MOTD=0` in `~/.franklin.local.zsh`.
 
 ### Advanced Configuration
