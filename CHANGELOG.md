@@ -7,6 +7,8 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-15
+
 ### Added
 
 - **Franklin tells you when it's out of date.** About once a day the MOTD starts a detached background `git fetch --tags` of the install (no startup delay, no output when offline) and, when `main` has merges the install lacks, shows `Franklin is N updates behind. Run franklin update`. `franklin doctor` reports the same under `Updates`. Opt out with `UPDATE_CHECK="0"` in `config.env`. The first check unshallows the default `--depth 1` install so release tags are reachable. (#36)
