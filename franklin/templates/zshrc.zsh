@@ -296,6 +296,17 @@ if [[ -o interactive && -r "${FRANKLIN_CONFIG}/config.env" ]]; then
         done
     }
     if (( ${#_franklin_ssh_tints} )) || [[ -n $_franklin_ssh_tint_default ]]; then
+        # Lighten #rrggbb by (N % 3) * 8 per channel into $REPLY, where N is the
+        # number of this terminal's tty: splits connected to one host get
+        # neighbouring shades of its tint instead of the identical color.
+        _franklin_shade() {
+            local -i k=$(( 10#${2:-0} % 3 * 8 )) i c
+            REPLY='#'
+            for i in 2 4 6; do
+                c=$(( 16#${1[i,i+1]} + k ))
+                REPLY+=${(l:2::0:)${(L)$(( [##16] c > 255 ? 255 : c ))}}
+            done
+        }
         ssh() {
             local host bg
             # `ssh -G` resolves the destination through ~/.ssh/config without
@@ -305,7 +316,8 @@ if [[ -o interactive && -r "${FRANKLIN_CONFIG}/config.env" ]]; then
                 bg=${_franklin_ssh_tints[$host]:-${_franklin_ssh_tints[${host%%.*}]:-$_franklin_ssh_tint_default}}
             fi
             [[ -n $bg ]] || { command ssh "$@"; return }
-            printf '\e]11;%s\a' "$bg"
+            _franklin_shade "$bg" "${TTY##*[^0-9]}"
+            printf '\e]11;%s\a' "$REPLY"
             { command ssh "$@" } always { printf '\e]111\a' }
         }
     else

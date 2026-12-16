@@ -655,6 +655,25 @@ echo "[ssh $*]"; exit 7
         assert "\x1b]11;#1f1a2b\x07[ssh elsewhere]" in out
         assert "red" not in out
 
+    def test_split_shade_lightens_by_tty_number(self, tmp_path):
+        """Splits on one host differ: tty N lightens each channel by (N % 3) * 8, capped at ff."""
+        if not shutil.which("zsh"):
+            pytest.skip("zsh not installed")
+        template = (FRANKLIN_ROOT / "templates" / "zshrc.zsh").read_text()
+        start = template.index("# --- SSH Window Tint ---")
+        (tmp_path / "section.zsh").write_text(
+            template[start:template.index("# --- Local Overrides ---", start)])
+        cfg = tmp_path / "cfg"
+        cfg.mkdir()
+        (cfg / "config.env").write_text('SSH_TINTS="*=#1f1a2b"\n')
+        script = ('source section.zsh; for a in "#1f1a2b 9" "#1f1a2b 010" "#1f1a2b 11" "#fafafa 2" "#1f1a2b"; '
+                  'do _franklin_shade ${=a}; echo $REPLY; done')
+        out = subprocess.run(
+            ["zsh", "-f", "-i", "-c", script], cwd=tmp_path, capture_output=True, text=True,
+            env={**os.environ, "FRANKLIN_CONFIG": str(cfg)},
+        ).stdout.split()
+        assert out == ["#1f1a2b", "#272233", "#2f2a3b", "#ffffff", "#1f1a2b"]
+
     def test_unlisted_host_untinted_without_default(self, tmp_path):
         out = self._run(tmp_path, 'SSH_TINTS="campfire=#22262d"', "elsewhere")
         assert "[ssh elsewhere]\n rc=7" in out

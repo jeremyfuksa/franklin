@@ -7,6 +7,10 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Splits on the same server get different shades of its SSH tint.** The wrapper lightens the host's color by 0, 8 or 16 per channel depending on the terminal's tty number, so two or three splits connected to one host no longer look identical. Neighbouring splits almost always differ, since new ttys are usually numbered in sequence.
+
 ## [2.3.0] - 2026-12-15
 
 ### Added
