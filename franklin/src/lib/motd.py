@@ -15,6 +15,7 @@ import platform
 import re
 import socket
 import subprocess
+import time
 import shutil
 from pathlib import Path
 from typing import Optional, List, Dict, Tuple
@@ -79,6 +80,99 @@ def get_franklin_version() -> str:
         if version_file.exists():
             return version_file.read_text().strip()
     return "unknown"
+
+
+UPDATE_CHECK_INTERVAL = 24 * 60 * 60  # seconds between background fetches
+
+
+def _git(*args: str) -> Optional[str]:
+    """Run git against the install root; return stdout, or None on any failure."""
+    from .constants import FRANKLIN_ROOT
+
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(FRANKLIN_ROOT), *args],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def get_install_version() -> str:
+    """Version of the installed checkout, e.g. ``2.2.0+4 (dfb75c9)``.
+
+    Between releases the install sits on merges past the last tag, so the
+    bare VERSION file understates it. ``--first-parent`` counts merges on
+    main, not the commits inside each PR. Falls back to VERSION when no tag
+    is reachable (e.g. a shallow clone that hasn't fetched history yet).
+    """
+    described = _git("describe", "--tags", "--first-parent", "--long", "--match", "v*")
+    match = re.fullmatch(r"v(.+)-(\d+)-g([0-9a-f]+)", described or "")
+    if not match:
+        return get_franklin_version()
+    tag, ahead, sha = match.groups()
+    return tag if ahead == "0" else f"{tag}+{ahead} ({sha})"
+
+
+def get_updates_behind() -> Optional[int]:
+    """Merges on the upstream branch that the install doesn't have yet.
+
+    Reads only local refs; the background fetch in ``refresh_update_check``
+    keeps them current. None when there is no upstream to compare against.
+    """
+    count = _git("rev-list", "--count", "--first-parent", "HEAD..@{upstream}")
+    return int(count) if count and count.isdigit() else None
+
+
+def update_check_enabled() -> bool:
+    """False when config.env sets ``UPDATE_CHECK="0"``."""
+    try:
+        for line in CONFIG_FILE.read_text().splitlines():
+            if line.startswith("UPDATE_CHECK="):
+                return line.split("=", 1)[1].strip().strip('"') != "0"
+    except OSError:
+        pass
+    return True
+
+
+def refresh_update_check() -> None:
+    """Start a detached ``git fetch`` at most once per UPDATE_CHECK_INTERVAL.
+
+    Never blocks shell startup and never prints: the fetch runs in its own
+    session with all output discarded. The stamp is touched before the fetch
+    starts, so an offline machine retries once a day, not on every shell.
+    The default install is a shallow clone; the first fetch unshallows it so
+    ``get_install_version`` can reach the release tag.
+    """
+    from .constants import FRANKLIN_ROOT
+
+    git_dir = FRANKLIN_ROOT / ".git"
+    if not git_dir.is_dir() or not update_check_enabled():
+        return
+    stamp = git_dir / "franklin-update-check"
+    try:
+        if time.time() - stamp.stat().st_mtime < UPDATE_CHECK_INTERVAL:
+            return
+    except OSError:
+        pass
+    try:
+        stamp.touch()
+        cmd = ["git", "-C", str(FRANKLIN_ROOT), "fetch", "--quiet", "--tags"]
+        if (git_dir / "shallow").exists():
+            cmd.append("--unshallow")
+        subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+    except OSError:
+        pass
 
 
 def get_hostname() -> str:
@@ -395,7 +489,9 @@ def render_motd(width: Optional[int] = None) -> None:
     # Gather all stats
     hostname = get_hostname()
     ip = get_ip_address()
-    version = get_franklin_version()
+    version = get_install_version()
+    behind = get_updates_behind() if update_check_enabled() else None
+    refresh_update_check()
     os_version = get_os_version()
 
     disk_bar, disk_pct, disk_used, disk_total = get_disk_stats()
@@ -448,6 +544,14 @@ def render_motd(width: Optional[int] = None) -> None:
 
     # Bottom border (dark)
     console.print(" " + hr, style=dark)
+
+    if behind:
+        plural = "update" if behind == 1 else "updates"
+        notice = Text()
+        notice.append(f" {GLYPH_ACTION} ", style=light)
+        notice.append(f"Franklin is {behind} {plural} behind. Run ", style=base)
+        notice.append("franklin update", style=light)
+        console.print(notice)
 
     # Docker containers section (if any)
     if containers:
