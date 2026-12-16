@@ -61,7 +61,7 @@ Everything lives under your install dir (default `~/.local/share/franklin`) with
 
 | Command | Purpose |
 | --- | --- |
-| `franklin doctor` | Runs diagnostic checks (Zsh, Sheldon, Starship, Python, bat). Add `--json` for machine-readable output. |
+| `franklin doctor` | Runs diagnostic checks (Zsh, Sheldon, Starship, Python, bat) and reports the installed version and pending updates. Add `--json` for machine-readable output. |
 | `franklin update` | Pulls the latest Franklin core from git. Supports `--dry-run` and `--yes`. |
 | `franklin update-all` | Updates Franklin core + Sheldon plugins. Add `--system` to also run `brew`/`apt`/`dnf` upgrades. Supports `--dry-run`. |
 | `franklin config [--color NAME\|#hex]` | Interactive TUI for settings, or set the MOTD color directly. Accepts Title Case (`"Mauve Earth"`), lowercase (`mauve earth`), and kebab-case (`mauve-earth`). |
@@ -94,6 +94,12 @@ The prompt is powered by [Starship](https://starship.rs/). You can customize it 
   ```env
   # ~/.config/franklin/config.env
   MONITORED_SERVICES="nginx,postgresql,redis"
+  ```
+
+- **Update Notice**: About once a day the MOTD starts a background `git fetch` of the Franklin repo (it never delays your shell or prints errors offline). When `main` has updates you don't, the MOTD shows `Franklin is N updates behind. Run franklin update`, and `franklin doctor` reports the same. Between releases the version reads like `2.2.0+4 (dfb75c9)`: four merges past the `v2.2.0` release, at commit `dfb75c9`. The first check converts the default shallow install into a full clone (about 2.5 MB) so the release tag is reachable. To turn the check off:
+  ```env
+  # ~/.config/franklin/config.env
+  UPDATE_CHECK="0"
   ```
 
 - **Disable MOTD**: To prevent the MOTD from showing on login, set `FRANKLIN_SHOW_MOTD=0` in `~/.franklin.local.zsh`.

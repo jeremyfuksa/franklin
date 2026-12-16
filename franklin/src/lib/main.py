@@ -27,7 +27,12 @@ from .constants import (
     FRANKLIN_ROOT,
 )
 from .ui import ui
-from .motd import render_motd, get_franklin_version
+from .motd import (
+    render_motd,
+    get_franklin_version,
+    get_install_version,
+    get_updates_behind,
+)
 
 
 def _resolve_no_color(cli_no_color: bool) -> bool:
@@ -445,6 +450,17 @@ def doctor(
     else:
         checks["~/.zshrc"] = "not linked to Franklin template"
         failures.append("zshrc")
+
+    # Version and pending updates (informational: never fails doctor).
+    # Reads local refs only; the MOTD's background fetch keeps them current.
+    checks["Version"] = get_install_version()
+    behind = get_updates_behind()
+    if behind is None:
+        checks["Updates"] = "unknown (no upstream to compare)"
+    elif behind:
+        checks["Updates"] = f"{behind} behind; run `franklin update`"
+    else:
+        checks["Updates"] = "up to date"
 
     # Output
     if json_output:

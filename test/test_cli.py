@@ -326,6 +326,126 @@ class TestMOTD:
         assert name == DEFAULT_CAMPFIRE_COLOR
 
 
+def _git(cwd, *args):
+    subprocess.run(
+        ["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@t",
+         "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+        check=True, capture_output=True,
+    )
+
+
+def _merge_pr(repo, name):
+    """Land one PR on main as a merge commit with a commit inside it."""
+    _git(repo, "switch", "-q", "-c", name)
+    _git(repo, "commit", "-q", "--allow-empty", "-m", f"{name} work")
+    _git(repo, "switch", "-q", "main")
+    _git(repo, "merge", "-q", "--no-ff", "-m", f"merge {name}", name)
+
+
+class TestUpdateCheck:
+    """Install version and pending-update detection (issue #36)."""
+
+    @pytest.fixture
+    def install(self, tmp_path, monkeypatch):
+        """An upstream with tag v1.0.0 plus 2 merged PRs, and an install clone of it."""
+        import lib.constants as const
+        import lib.motd as motd
+
+        upstream = tmp_path / "upstream"
+        _git(tmp_path, "init", "-q", "-b", "main", str(upstream))
+        (upstream / "VERSION").write_text("1.0.0\n")
+        _git(upstream, "add", "VERSION")
+        _git(upstream, "commit", "-q", "-m", "release")
+        _git(upstream, "tag", "-a", "v1.0.0", "-m", "v1.0.0")
+        _merge_pr(upstream, "pr1")
+        _merge_pr(upstream, "pr2")
+
+        clone = tmp_path / "install"
+        _git(tmp_path, "clone", "-q", str(upstream), str(clone))
+        monkeypatch.setattr(const, "FRANKLIN_ROOT", clone)
+        cfg = tmp_path / "config.env"
+        monkeypatch.setattr(motd, "CONFIG_FILE", cfg)
+        return upstream, clone, cfg
+
+    def test_install_version_counts_merges_since_tag(self, install):
+        from lib.motd import get_install_version
+
+        _, clone, _ = install
+        sha = subprocess.run(
+            ["git", "-C", str(clone), "rev-parse", "--short", "HEAD"],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        # 2 merges, not 4 commits: --first-parent counts PRs.
+        assert get_install_version() == f"1.0.0+2 ({sha})"
+
+    def test_install_version_on_release_is_bare(self, install):
+        from lib.motd import get_install_version
+
+        _, clone, _ = install
+        _git(clone, "checkout", "-q", "v1.0.0")
+        assert get_install_version() == "1.0.0"
+
+    def test_install_version_falls_back_to_version_file(self, tmp_path, monkeypatch):
+        import lib.constants as const
+        from lib.motd import get_install_version
+
+        root = tmp_path / "not-a-repo"
+        root.mkdir()
+        (root / "VERSION").write_text("9.9.9\n")
+        monkeypatch.setattr(const, "FRANKLIN_ROOT", root)
+        assert get_install_version() == "9.9.9"
+
+    def test_updates_behind(self, install):
+        from lib.motd import get_updates_behind
+
+        upstream, clone, _ = install
+        assert get_updates_behind() == 0
+        _merge_pr(upstream, "pr3")
+        _merge_pr(upstream, "pr4")
+        _git(clone, "fetch", "-q")
+        assert get_updates_behind() == 2
+
+    def test_updates_behind_without_upstream(self, install):
+        from lib.motd import get_updates_behind
+
+        _, clone, _ = install
+        _git(clone, "checkout", "-q", "--detach")
+        assert get_updates_behind() is None
+
+    def test_refresh_fetches_once_per_interval(self, install, monkeypatch):
+        import lib.motd as motd
+
+        _, clone, _ = install
+        calls = []
+        monkeypatch.setattr(motd.subprocess, "Popen", lambda cmd, **kw: calls.append(cmd))
+        motd.refresh_update_check()
+        motd.refresh_update_check()
+        assert len(calls) == 1
+        assert calls[0][-3:] == ["fetch", "--quiet", "--tags"]
+        assert (clone / ".git" / "franklin-update-check").exists()
+
+    def test_refresh_unshallows_shallow_clone(self, install, monkeypatch):
+        import lib.motd as motd
+
+        _, clone, _ = install
+        (clone / ".git" / "shallow").write_text("")
+        calls = []
+        monkeypatch.setattr(motd.subprocess, "Popen", lambda cmd, **kw: calls.append(cmd))
+        motd.refresh_update_check()
+        assert "--unshallow" in calls[0]
+
+    def test_update_check_opt_out(self, install, monkeypatch):
+        import lib.motd as motd
+
+        _, _, cfg = install
+        cfg.write_text('UPDATE_CHECK="0"\n')
+        calls = []
+        monkeypatch.setattr(motd.subprocess, "Popen", lambda cmd, **kw: calls.append(cmd))
+        assert motd.update_check_enabled() is False
+        motd.refresh_update_check()
+        assert calls == []
+
+
 class TestConstantsEmitter:
     """Tests for the constants.py shell-readable emitter (used by install.sh)."""
 
