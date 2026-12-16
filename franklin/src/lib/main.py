@@ -462,6 +462,20 @@ def doctor(
     else:
         checks["Updates"] = "up to date"
 
+    # A local ssh() (e.g. a hand-rolled tint from before SSH_TINTS existed)
+    # is sourced after the template and silently replaces Franklin's wrapper.
+    # Informational: never fails doctor.
+    local_config = Path(
+        os.environ.get("FRANKLIN_LOCAL_CONFIG", Path.home() / ".franklin.local.zsh")
+    )
+    try:
+        local_text = local_config.read_text()
+    except OSError:
+        local_text = ""
+    if re.search(r"^\s*(function\s+ssh\b|ssh\s*\(\s*\))", local_text, re.MULTILINE):
+        shown = str(local_config).replace(str(Path.home()), "~", 1)
+        checks["ssh override"] = f"{shown} defines ssh(), overriding SSH_TINTS"
+
     # Output
     if json_output:
         import json

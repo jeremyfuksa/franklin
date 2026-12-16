@@ -5,6 +5,8 @@ Basic smoke tests for the Franklin CLI commands.
 Run with: pytest test/test_cli.py -v
 """
 
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -586,3 +588,84 @@ class TestConfigPersistence:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestSSHTint:
+    """Per-host terminal tint over ssh (issue #35)."""
+
+    FAKE_SSH = """#!/bin/sh
+if [ "$1" = "-G" ]; then shift; for a; do last=$a; done
+  echo "hostname ${last#*@}"; exit 0; fi
+echo "[ssh $*]"; exit 7
+"""
+
+    def _run(self, tmp_path, tints, *hosts):
+        """Source the template's SSH tint section in an interactive zsh with a fake ssh."""
+        if not shutil.which("zsh"):
+            pytest.skip("zsh not installed")
+        template = (FRANKLIN_ROOT / "templates" / "zshrc.zsh").read_text()
+        start = template.index("# --- SSH Window Tint ---")
+        section = template[start:template.index("# --- Local Overrides ---", start)]
+        (tmp_path / "section.zsh").write_text(section)
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "ssh").write_text(self.FAKE_SSH)
+        (bin_dir / "ssh").chmod(0o755)
+        cfg = tmp_path / "cfg"
+        cfg.mkdir()
+        (cfg / "config.env").write_text(f'MOTD_COLOR="#607a97"\n{tints}\n')
+        script = 'source section.zsh; whence -w ssh; for h in "$@"; do ssh $h; echo " rc=$?"; done'
+        result = subprocess.run(
+            ["zsh", "-f", "-i", "-c", script, "zsh", *hosts],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}",
+                 "FRANKLIN_CONFIG": str(cfg)},
+        )
+        return result.stdout
+
+    def test_tints_by_host_label_and_default(self, tmp_path):
+        out = self._run(
+            tmp_path,
+            'SSH_TINTS="campfire=#22262d, kiosk=#10222b,kiosk-old=#2b2410,bad=red,*=#1f1a2b"',
+            "campfire.local", "me@kiosk", "kiosk-old", "elsewhere",
+        )
+        assert "ssh: function" in out
+        assert "\x1b]11;#22262d\x07[ssh campfire.local]\n\x1b]111\x07 rc=7" in out
+        assert "\x1b]11;#10222b\x07[ssh me@kiosk]" in out
+        assert "\x1b]11;#2b2410\x07[ssh kiosk-old]" in out
+        assert "\x1b]11;#1f1a2b\x07[ssh elsewhere]" in out
+        assert "red" not in out
+
+    def test_unlisted_host_untinted_without_default(self, tmp_path):
+        out = self._run(tmp_path, 'SSH_TINTS="campfire=#22262d"', "elsewhere")
+        assert "[ssh elsewhere]\n rc=7" in out
+        assert "\x1b]11" not in out
+
+    def test_no_wrapper_without_ssh_tints(self, tmp_path):
+        out = self._run(tmp_path, "", "campfire")
+        assert "ssh: command" in out
+        assert "\x1b]11" not in out
+
+    def _doctor(self, local_config):
+        import json
+
+        result = subprocess.run(
+            ["python3", "-m", "lib.main", "doctor", "--json"],
+            cwd=FRANKLIN_ROOT / "src",
+            capture_output=True,
+            text=True,
+            env={**os.environ, "FRANKLIN_LOCAL_CONFIG": str(local_config)},
+        )
+        return json.loads(result.stdout)
+
+    def test_doctor_flags_local_ssh_override(self, tmp_path):
+        local = tmp_path / "local.zsh"
+        local.write_text("alias ll='ls -l'\nssh() {\n  command ssh \"$@\"\n}\n")
+        assert "ssh override" in self._doctor(local)
+
+    def test_doctor_quiet_without_override(self, tmp_path):
+        local = tmp_path / "local.zsh"
+        local.write_text("alias ll='ls -l'\n# ssh() lives in Franklin now\n")
+        assert "ssh override" not in self._doctor(local)

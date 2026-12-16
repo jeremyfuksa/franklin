@@ -11,6 +11,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 - **Franklin tells you when it's out of date.** About once a day the MOTD starts a detached background `git fetch --tags` of the install (no startup delay, no output when offline) and, when `main` has merges the install lacks, shows `Franklin is N updates behind. Run franklin update`. `franklin doctor` reports the same under `Updates`. Opt out with `UPDATE_CHECK="0"` in `config.env`. The first check unshallows the default `--depth 1` install so release tags are reachable. (#36)
 - **The MOTD and `franklin doctor` show where the install actually is between releases**, e.g. `2.2.0+4 (dfb75c9)` (four merges past `v2.2.0`) instead of a bare `2.2.0` that stayed put while fixes landed on `main`. (#36)
+- **Per-host SSH window tint.** Set `SSH_TINTS="campfire=#22262d,kiosk=#10222b,*=#1f1a2b"` in `config.env` and interactive shells wrap `ssh` so the terminal background (OSC 11) takes the destination's color while connected and resets (OSC 111) on disconnect; Ghostty's title bar follows. Hosts resolve through `ssh -G`, so `~/.ssh/config` aliases, `user@host` and remote commands all work. Off unless `SSH_TINTS` is set. `franklin doctor` warns when `~/.franklin.local.zsh` defines its own `ssh()`, which would override the wrapper. (#35)
 
 ### Fixed
 

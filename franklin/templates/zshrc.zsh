@@ -273,6 +273,48 @@ if [ -f "${HOME}/.local/bin/uv" ]; then
     export PATH="${HOME}/.local/bin:${PATH}"
 fi
 
+# --- SSH Window Tint ---
+# Opt-in via config.env: SSH_TINTS="campfire=#22262d,kiosk=#10222b,*=#1f1a2b"
+# While ssh is connected, the terminal background (OSC 11) takes the color of
+# the destination; it is reset (OSC 111) on disconnect. A name also matches
+# its first label, so `campfire` covers campfire.local; `*` covers every other
+# host (omit it to leave them untinted). Hex colors only: keep them dark.
+if [[ -o interactive && -r "${FRANKLIN_CONFIG}/config.env" ]]; then
+    typeset -gA _franklin_ssh_tints
+    typeset -g _franklin_ssh_tint_default=
+    () {
+        local line pair
+        for line in "${(@f)$(<"${FRANKLIN_CONFIG}/config.env")}"; do
+            [[ $line == SSH_TINTS=* ]] || continue
+            line=${${line#SSH_TINTS=}//[\"[:space:]]/}
+            for pair in ${(s:,:)line}; do
+                [[ $pair =~ '^([^=]+)=(#[0-9a-fA-F]{6})$' ]] || continue
+                if [[ $match[1] == '*' ]]; then
+                    _franklin_ssh_tint_default=$match[2]
+                else
+                    _franklin_ssh_tints[$match[1]]=$match[2]
+                fi
+            done
+        done
+    }
+    if (( ${#_franklin_ssh_tints} )) || [[ -n $_franklin_ssh_tint_default ]]; then
+        ssh() {
+            local host bg
+            # `ssh -G` resolves the destination through ~/.ssh/config without
+            # connecting, so flags, user@host and remote commands all work.
+            host=$(command ssh -G "$@" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')
+            if [[ -n $host ]]; then
+                bg=${_franklin_ssh_tints[$host]:-${_franklin_ssh_tints[${host%%.*}]:-$_franklin_ssh_tint_default}}
+            fi
+            [[ -n $bg ]] || { command ssh "$@"; return }
+            printf '\e]11;%s\a' "$bg"
+            { command ssh "$@" } always { printf '\e]111\a' }
+        }
+    else
+        unset _franklin_ssh_tints _franklin_ssh_tint_default
+    fi
+fi
+
 # --- Local Overrides ---
 # Load user's local customizations (if present)
 : "${FRANKLIN_LOCAL_CONFIG:=${HOME}/.franklin.local.zsh}"
