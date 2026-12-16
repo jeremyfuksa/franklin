@@ -296,6 +296,27 @@ def _update_system_packages(os_family: str, dry_run: bool) -> bool:
     return False
 
 
+def _update_mise(dry_run: bool) -> bool:
+    """Upgrade mise-managed runtimes, and the mise binary unless Homebrew owns it.
+
+    `mise upgrade` keeps each tool within its configured range, so
+    `node = "lts"` moves to the current LTS. Homebrew installs are skipped
+    for self-update because `brew upgrade` already covers them.
+    """
+    mise = shutil.which("mise")
+    if not mise:
+        ui.print_error("mise not found (install.sh sets it up; rerun it)")
+        return False
+
+    ok = True
+    if "/Cellar/" not in str(Path(mise).resolve()):
+        self_ok, _ = _run_logged(["mise", "self-update", "--yes"], dry_run=dry_run)
+        ok = ok and self_ok
+    upgrade_ok, _ = _run_logged(["mise", "upgrade"], dry_run=dry_run)
+    reshim_ok, _ = _run_logged(["mise", "reshim"], dry_run=dry_run)
+    return ok and upgrade_ok and reshim_ok
+
+
 def version_callback(value: bool):
     """Callback for --version flag."""
     if value:
@@ -570,8 +591,9 @@ def update_all(
     """
     Update Franklin core, plugins, and optionally system packages.
 
-    With --system: Updates OS packages, Sheldon plugins, Starship, mise runtimes, and Node.
-    Without --system: Updates only Franklin core and Sheldon plugins.
+    Always: Franklin core and Sheldon plugins.
+    With --system: also OS packages (brew/apt/dnf) and mise runtimes such as
+    Node and Python (plus mise itself when Homebrew doesn't manage it).
     """
     ui.print_header("Franklin Update")
 
@@ -637,6 +659,14 @@ def update_all(
             ok = _update_system_packages(os_family, dry_run=dry_run)
             if not ok:
                 failed = True
+
+        ui.section_end()
+
+        ui.print_header("Updating mise runtimes")
+        if _update_mise(dry_run=dry_run):
+            ui.print_success("mise runtimes updated")
+        else:
+            failed = True
 
         ui.section_end()
 

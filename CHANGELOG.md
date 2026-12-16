@@ -15,6 +15,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`update-all --system` now actually updates mise runtimes.** Its help promised "mise runtimes, and Node", but no step ran mise. It now runs `mise upgrade` and `mise reshim` after the OS packages, and `mise self-update` first when mise isn't Homebrew-managed (on Debian it's installed via `curl | sh`, so apt never upgraded it). The help text now describes what the command does. (#33)
 - **oh-my-zsh plugins can use their cache again.** Franklin loads them through sheldon without `oh-my-zsh.sh`, which is what sets `ZSH_CACHE_DIR`, so it was unset and the git plugin's once-a-day `git version` cache never wrote anything. The zshrc now sets `ZSH_CACHE_DIR` (default `~/.cache/zsh`, honoring `XDG_CACHE_HOME`) and creates it before plugins load. (#34)
 - **CI now runs the pytest suite** on macOS and Ubuntu; previously it only ran CLI smokes, so test regressions went unnoticed. The tests also invoke the CLI with `sys.executable` instead of whatever `python3` is first on `PATH`, which made them fail outside an activated venv.
 - **The MOTD's bottom border no longer wraps.** It was printed as one space plus a full-width rule, so it was one character wider than the terminal and spilled a lone `─` onto the next line. It keeps its indent and is now exactly the terminal width.

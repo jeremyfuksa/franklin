@@ -686,3 +686,50 @@ echo "[ssh $*]"; exit 7
         local = tmp_path / "local.zsh"
         local.write_text("alias ll='ls -l'\n# ssh() lives in Franklin now\n")
         assert "ssh override" not in self._doctor(local)
+
+
+class TestUpdateMise:
+    """update-all --system runs mise (issue #33)."""
+
+    def _commands(self, monkeypatch, mise_path):
+        import lib.main as main
+
+        calls = []
+        monkeypatch.setattr(main.shutil, "which", lambda name: mise_path if name == "mise" else None)
+        monkeypatch.setattr(main, "_run_logged", lambda cmd, **kw: (calls.append(cmd), (True, []))[1])
+        return main._update_mise(dry_run=False), calls
+
+    def test_homebrew_mise_skips_self_update(self, tmp_path, monkeypatch):
+        binary = tmp_path / "Cellar" / "mise" / "1.0" / "bin" / "mise"
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+        ok, calls = self._commands(monkeypatch, str(binary))
+        assert ok
+        assert calls == [["mise", "upgrade"], ["mise", "reshim"]]
+
+    def test_standalone_mise_self_updates_first(self, tmp_path, monkeypatch):
+        binary = tmp_path / ".local" / "bin" / "mise"
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+        ok, calls = self._commands(monkeypatch, str(binary))
+        assert ok
+        assert calls == [["mise", "self-update", "--yes"], ["mise", "upgrade"], ["mise", "reshim"]]
+
+    def test_missing_mise_fails(self, monkeypatch):
+        ok, calls = self._commands(monkeypatch, None)
+        assert not ok and calls == []
+
+    def test_update_all_system_dry_run_lists_mise(self, tmp_path):
+        fake = tmp_path / "mise"  # CI runners don't ship mise
+        fake.write_text("#!/bin/sh\nexit 0\n")
+        fake.chmod(0o755)
+        result = subprocess.run(
+            [sys.executable, "-m", "lib.main", "update-all", "--dry-run", "--system", "--yes"],
+            cwd=FRANKLIN_ROOT / "src",
+            capture_output=True,
+            text=True,
+            env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        )
+        output = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout + result.stderr)
+        assert "DRY RUN: mise upgrade" in output
+        assert "DRY RUN: mise reshim" in output
