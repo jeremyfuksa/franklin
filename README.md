@@ -63,7 +63,7 @@ Everything lives under your install dir (default `~/.local/share/franklin`) with
 | --- | --- |
 | `franklin doctor` | Runs diagnostic checks (Zsh, Sheldon, Starship, Python, bat) and reports the installed version and pending updates. Add `--json` for machine-readable output. |
 | `franklin update` | Pulls the latest Franklin core from git. Supports `--dry-run` and `--yes`. |
-| `franklin update-all` | Updates Franklin core + Sheldon plugins. Add `--system` to also run `brew`/`apt`/`dnf` upgrades. Supports `--dry-run`. |
+| `franklin update-all` | Updates Franklin core + Sheldon plugins. Add `--system` to also run `brew`/`apt`/`dnf` upgrades and `mise upgrade` (Node, Python and other mise runtimes). Supports `--dry-run`. |
 | `franklin config [--color NAME\|#hex]` | Interactive TUI for settings, or set the MOTD color directly. Accepts Title Case (`"Mauve Earth"`), lowercase (`mauve earth`), and kebab-case (`mauve-earth`). |
 | `franklin motd` | Renders the Franklin dashboard on demand; auto-runs on login unless disabled. |
 | `franklin --version` | Prints the installed Franklin version. |

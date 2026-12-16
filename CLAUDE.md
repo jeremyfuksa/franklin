@@ -54,7 +54,7 @@ The `franklin` CLI provides these commands:
 |---------|-------------|
 | `franklin doctor [--json]` | Diagnostic checks: core tools (zsh, sheldon, starship, bat) plus, since v2.2.0, git/mise/eza and that `~/.zshrc` is the Franklin-managed symlink; also reports `Version` (e.g. `2.2.0+4 (dfb75c9)`) and pending `Updates` (informational, never fails); also warns (without failing) when `~/.franklin.local.zsh` defines `ssh()`, which overrides the `SSH_TINTS` wrapper. `--json` output includes a `"status": "ok"/"fail"` field |
 | `franklin update [--dry-run] [--yes]` | Update Franklin core from git |
-| `franklin update-all [--dry-run] [--system]` | Update core, plugins, and optionally system packages |
+| `franklin update-all [--dry-run] [--system]` | Update core and plugins; `--system` adds OS packages and `mise upgrade` + `reshim` (plus `mise self-update` when mise isn't Homebrew-managed) |
 | `franklin config [--color NAME] [--services LIST]` | Configure MOTD color/services interactively or via flags |
 | `franklin uninstall [--yes]` | Unlink Franklin and restore backed-up dotfiles |
 | `franklin motd` | Display the Message of the Day banner |
