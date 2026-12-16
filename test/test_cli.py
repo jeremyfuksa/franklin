@@ -280,6 +280,19 @@ class TestMOTD:
         assert "|" in bar
         assert "█" in bar or "░" in bar
 
+    def test_motd_lines_fit_width(self, capsys, monkeypatch):
+        """No MOTD line may be wider than the terminal (the bottom border was width+1 and wrapped)."""
+        import lib.motd as motd
+
+        monkeypatch.setenv("COLUMNS", "80")
+        monkeypatch.setattr(motd, "get_updates_behind", lambda: None)
+        monkeypatch.setattr(motd, "refresh_update_check", lambda: None)
+        motd.render_motd(width=80)
+        lines = capsys.readouterr().out.splitlines()
+        assert lines, "MOTD printed nothing"
+        assert all(len(line) <= 80 for line in lines), [l for l in lines if len(l) > 80]
+        assert "─" not in [line.strip() for line in lines]
+
     def test_load_motd_color_returns_defaults(self):
         """Test that load_motd_color returns valid defaults."""
         from lib.motd import load_motd_color
