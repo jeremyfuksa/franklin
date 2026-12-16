@@ -543,7 +543,7 @@ def render_motd(width: Optional[int] = None) -> None:
     console.print(stats_line)
 
     # Bottom border (dark)
-    console.print(" " + hr, style=dark)
+    console.print(" " + hr[1:], style=dark)  # indented, still exactly width
 
     if behind:
         plural = "update" if behind == 1 else "updates"
