@@ -138,11 +138,6 @@ case "$(uname -s)" in
         export LS_COLORS="di=1;34:ln=1;36:so=1;31:pi=1;33:ex=1;32:bd=1;34;46:cd=1;34;43:su=0;41:sg=0;46:tw=0;42:ow=0;43"
         alias ls="ls -G"
         alias grep="grep --color=auto"
-        
-        # Use bat as cat replacement (if installed)
-        if command -v bat >/dev/null 2>&1; then
-            alias cat="bat"
-        fi
         ;;
     Linux)
         # Linux (GNU-based)
@@ -150,12 +145,10 @@ case "$(uname -s)" in
         alias ls="ls --color=auto"
         alias grep="grep --color=auto"
 
-        # Debian/Ubuntu uses 'batcat' instead of 'bat'
+        # Debian/Ubuntu ships bat as 'batcat'. `cat` itself is left alone:
+        # bat doesn't take cat's flags (-v, -A, -e), so aliasing it broke them.
         if command -v batcat >/dev/null 2>&1; then
             alias bat="batcat"
-            alias cat="batcat"
-        elif command -v bat >/dev/null 2>&1; then
-            alias cat="bat"
         fi
         ;;
 esac
