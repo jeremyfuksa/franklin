@@ -6,6 +6,7 @@ Run with: pytest test/test_cli.py -v
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -93,7 +94,9 @@ class TestCLISmoke:
             text=True,
         )
         assert result.returncode == 0
-        assert "--color" in result.stdout
+        # Rich forces color under GitHub Actions and styles "-" and "-color"
+        # separately, so match on the text with ANSI codes stripped.
+        assert "--color" in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
 
     def test_update_dry_run(self):
         """Test that update --dry-run doesn't make changes."""
@@ -288,7 +291,8 @@ class TestMOTD:
         monkeypatch.setattr(motd, "get_updates_behind", lambda: None)
         monkeypatch.setattr(motd, "refresh_update_check", lambda: None)
         motd.render_motd(width=80)
-        lines = capsys.readouterr().out.splitlines()
+        out = re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().out)
+        lines = out.splitlines()
         assert lines, "MOTD printed nothing"
         assert all(len(line) <= 80 for line in lines), [l for l in lines if len(l) > 80]
         assert "─" not in [line.strip() for line in lines]
