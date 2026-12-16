@@ -207,6 +207,11 @@ setopt EXTENDED_HISTORY        # Record timestamp in history
 # `compdef` at source time, but compdef only exists once compinit has run.
 # Queue those calls in a stub and replay them right after compinit defines
 # the real compdef.
+# oh-my-zsh plugins (loaded individually, without oh-my-zsh.sh) cache into
+# $ZSH_CACHE_DIR; oh-my-zsh.sh normally sets it, so set it here (#34).
+export ZSH_CACHE_DIR="${ZSH_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/zsh}"
+[[ -d "$ZSH_CACHE_DIR" ]] || mkdir -p "$ZSH_CACHE_DIR"
+
 typeset -ga _franklin_compdef_queue=()
 compdef() { _franklin_compdef_queue+=("${(j: :)${(@q)@}}"); }
 
