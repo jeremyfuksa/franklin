@@ -80,6 +80,18 @@ The installer creates this file for you with some common examples to get you sta
 
 To add custom shell plugins, edit `~/.config/sheldon/plugins.toml` and then run `sheldon lock`.
 
+### Global CLIs (pnpm, codex, …)
+
+Don't install them with `npm install -g`. Franklin's mise config pins `node = "lts"`, and npm globals live inside one Node version, so when the LTS moves (for example via `franklin update-all --system`) they stay behind and their commands stop working. List them as mise tools in `~/.config/mise/conf.d/global-cli.toml` instead (the installer creates it; `~/.config/mise/config.toml` is Franklin's and gets replaced on update):
+
+```toml
+[tools]
+"npm:pnpm" = "latest"
+codex = "latest"
+```
+
+Then run `mise install && mise reshim`.
+
 ### Prompt
 
 The prompt is powered by [Starship](https://starship.rs/). You can customize it by editing `~/.config/starship.toml`.

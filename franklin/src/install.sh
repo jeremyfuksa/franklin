@@ -480,6 +480,25 @@ if [ -f "$MISE_CONFIG_SRC" ]; then
     ui_branch "Linked mise config"
 fi
 
+# Seed the place for global CLIs. npm globals live inside one Node version,
+# so `node = "lts"` moving strands them; mise tools in conf.d don't (#32).
+MISE_GLOBAL_CLI="${HOME}/.config/mise/conf.d/global-cli.toml"
+if [ ! -e "$MISE_GLOBAL_CLI" ]; then
+    mkdir -p "$(dirname "$MISE_GLOBAL_CLI")"
+    cat > "$MISE_GLOBAL_CLI" <<'TOML'
+# Global CLIs, managed by mise (yours; Franklin never overwrites this file).
+#
+# Use this instead of `npm install -g`. Franklin pins `node = "lts"`, and
+# when the LTS moves, npm globals stay behind in the old Node version and
+# their commands stop working. Tools listed here survive Node upgrades.
+# After editing, run: mise install && mise reshim
+
+[tools]
+# "npm:pnpm" = "latest"
+TOML
+    ui_branch "Created $MISE_GLOBAL_CLI for global CLIs"
+fi
+
 # Install managed runtimes (Node LTS + Python latest)
 if [ -n "$MISE_BIN" ]; then
     ui_branch "Installing runtimes via mise (Node LTS, Python latest)..."
@@ -596,8 +615,14 @@ if [ ! -f "$LOCAL_CONFIG_PATH" ]; then
 
 # PATH / Node / npm
 # -----------------
-# mise manages Node and Python versions globally via ~/.config/mise/config.toml.
-# To pin a project-local version, create a .mise.toml in the project directory.
+# mise manages Node and Python versions globally via ~/.config/mise/config.toml
+# (a symlink to Franklin's copy; don't edit it). To pin a project-local
+# version, create a .mise.toml in the project directory.
+#
+# Global CLIs (pnpm, codex, ...): don't use `npm install -g`. Franklin's
+# `node = "lts"` floats, and npm globals stay behind in the old Node when the
+# LTS moves. List them in ~/.config/mise/conf.d/global-cli.toml instead,
+# e.g. "npm:pnpm" = "latest", then run `mise install`.
 
 # MOTD (Message of the Day)
 # -------------------------
