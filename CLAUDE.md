@@ -96,13 +96,12 @@ bash franklin/src/bootstrap.sh --dir /tmp/franklin-test --ref main
 
 ### Definition of Done (CI)
 
-`.github/workflows/ci.yml` runs on every push and PR to `main`: **CLI smokes on macOS and Ubuntu** (`--help`, `doctor --json`, `update --dry-run`, `update-all --dry-run [--system]`) in a venv with sheldon/starship/bat/zsh/mise stubbed on `PATH` and `~/.zshrc` linked to the template — doctor's v2.2.0 symlink check requires it.
+`.github/workflows/ci.yml` runs on every push and PR to `main`, on macOS and Ubuntu: **the pytest suite** (`test/test_cli.py`, with real zsh installed on Ubuntu for the SSH tint tests), then **CLI smokes** (`--help`, `doctor --json`, `update --dry-run`, `update-all --dry-run [--system]`) in a venv with sheldon/starship/bat/zsh/mise stubbed on `PATH` and `~/.zshrc` linked to the template — doctor's v2.2.0 symlink check requires it. Pytest runs before the stubs go on `PATH`.
 
-CI does **not** run the pytest suite. Before a change ships, at minimum:
+Before a change ships, at minimum:
 
-1. `pytest test/test_cli.py` passes locally (CI will not catch pytest regressions).
-2. The CI smokes are green on both OSes.
-3. Changes to `templates/zshrc.zsh` are verified in a live zsh (see the load-order contract under Code Style).
+1. Both CI jobs are green (pytest and smokes, both OSes). Run `pytest test/test_cli.py` locally first; tests invoke the CLI with `sys.executable`, so the venv doesn't need to be activated.
+2. Changes to `templates/zshrc.zsh` are verified in a live zsh (see the load-order contract under Code Style).
 
 ### Runtime managers bundled by install.sh
 

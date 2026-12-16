@@ -25,7 +25,18 @@ jobs:
         run: |
           python -m venv .venv
           source .venv/bin/activate
-          pip install -r franklin/requirements.txt
+          pip install -r franklin/requirements.txt pytest
+
+      # Before the stubs below: the SSH tint tests run the real zsh, and
+      # Ubuntu runners don't ship it (macOS does).
+      - name: Install zsh (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y -qq zsh
+
+      - name: Pytest
+        run: |
+          source .venv/bin/activate
+          python -m pytest test/test_cli.py -v
 
       - name: Stub core tools (Zsh, Sheldon, Starship, bat, mise)
         run: |
