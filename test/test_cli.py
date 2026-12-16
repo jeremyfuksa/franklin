@@ -6,6 +6,7 @@ Run with: pytest test/test_cli.py -v
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,7 +25,7 @@ class TestCLISmoke:
     def test_version_flag(self):
         """Test that --version returns version string."""
         result = subprocess.run(
-            ["python3", "-m", "lib.main", "--version"],
+            [sys.executable, "-m", "lib.main", "--version"],
             cwd=FRANKLIN_ROOT / "src",
             capture_output=True,
             text=True,
@@ -35,7 +36,7 @@ class TestCLISmoke:
     def test_help_flag(self):
         """Test that --help shows usage information."""
         result = subprocess.run(
-            ["python3", "-m", "lib.main", "--help"],
+            [sys.executable, "-m", "lib.main", "--help"],
             cwd=FRANKLIN_ROOT / "src",
             capture_output=True,
             text=True,
@@ -46,7 +47,7 @@ class TestCLISmoke:
     def test_doctor_command(self):
         """Test that doctor command runs (may fail checks but shouldn't crash)."""
         result = subprocess.run(
-            ["python3", "-m", "lib.main", "doctor"],
+            [sys.executable, "-m", "lib.main", "doctor"],
             cwd=FRANKLIN_ROOT / "src",
             capture_output=True,
             text=True,
@@ -61,7 +62,7 @@ class TestCLISmoke:
         import json
         
         result = subprocess.run(
-            ["python3", "-m", "lib.main", "doctor", "--json"],
+            [sys.executable, "-m", "lib.main", "doctor", "--json"],
             cwd=FRANKLIN_ROOT / "src",
             capture_output=True,
             text=True,
@@ -76,7 +77,7 @@ class TestCLISmoke:
     def test_motd_command(self):
         """Test that motd command runs without crashing."""
         result = subprocess.run(
-            ["python3", "-m", "lib.main", "motd"],
+            [sys.executable, "-m", "lib.main", "motd"],
             cwd=FRANKLIN_ROOT / "src",
             capture_output=True,
             text=True,
@@ -87,18 +88,20 @@ class TestCLISmoke:
     def test_config_help(self):
         """Test that config --help shows options."""
         result = subprocess.run(
-            ["python3", "-m", "lib.main", "config", "--help"],
+            [sys.executable, "-m", "lib.main", "config", "--help"],
             cwd=FRANKLIN_ROOT / "src",
             capture_output=True,
             text=True,
         )
         assert result.returncode == 0
-        assert "--color" in result.stdout
+        # Rich forces color under GitHub Actions and styles "-" and "-color"
+        # separately, so match on the text with ANSI codes stripped.
+        assert "--color" in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
 
     def test_update_dry_run(self):
         """Test that update --dry-run doesn't make changes."""
         result = subprocess.run(
-            ["python3", "-m", "lib.main", "update", "--dry-run"],
+            [sys.executable, "-m", "lib.main", "update", "--dry-run"],
             cwd=FRANKLIN_ROOT / "src",
             capture_output=True,
             text=True,
@@ -110,7 +113,7 @@ class TestCLISmoke:
     def test_update_all_dry_run(self):
         """Test that update-all --dry-run doesn't make changes."""
         result = subprocess.run(
-            ["python3", "-m", "lib.main", "update-all", "--dry-run"],
+            [sys.executable, "-m", "lib.main", "update-all", "--dry-run"],
             cwd=FRANKLIN_ROOT / "src",
             capture_output=True,
             text=True,
@@ -288,7 +291,8 @@ class TestMOTD:
         monkeypatch.setattr(motd, "get_updates_behind", lambda: None)
         monkeypatch.setattr(motd, "refresh_update_check", lambda: None)
         motd.render_motd(width=80)
-        lines = capsys.readouterr().out.splitlines()
+        out = re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().out)
+        lines = out.splitlines()
         assert lines, "MOTD printed nothing"
         assert all(len(line) <= 80 for line in lines), [l for l in lines if len(l) > 80]
         assert "─" not in [line.strip() for line in lines]
@@ -665,7 +669,7 @@ echo "[ssh $*]"; exit 7
         import json
 
         result = subprocess.run(
-            ["python3", "-m", "lib.main", "doctor", "--json"],
+            [sys.executable, "-m", "lib.main", "doctor", "--json"],
             cwd=FRANKLIN_ROOT / "src",
             capture_output=True,
             text=True,
