@@ -276,7 +276,7 @@ fi
 #   SSH_TINTS="campfire=#2b303b:#8a93a6,kcmesh|161.35.226.162=#4a1212:#e75351,*=#2a2140:#8b7a9f"
 # Each entry is names=#tint[:#accent] or names=<theme>; `|` separates names
 # for one host. A theme is a file in franklin/config/ssh-themes (Campfire with
-# its neutrals hued toward the server: flamingo, pine, amber, sage, mauve,
+# its neutrals hued toward the server: flamingo, pine, amber, sage, cello,
 # dusk): the whole palette follows the host, and the file supplies the tint
 # and the accent.
 # While ssh is connected, the terminal background (OSC 11) takes the tint of
