@@ -121,6 +121,10 @@ The prompt is powered by [Starship](https://starship.rs/). You can customize it 
   # ~/.config/franklin/config.env
   SSH_TINTS="campfire=#2b303b:#8a93a6,kcmesh|161.35.226.162=#4a1212:#e75351,*=#2a2140:#8b7a9f"
   ```
+  Or name a theme in place of the colors, and the whole palette follows the server, not just the background. The themes in `franklin/config/ssh-themes/` (`flamingo`, `pine`, `amber`, `sage`, `mauve`, `dusk`) are Campfire with its neutrals (background, grays, text) hued toward one color; red, green and amber stay put, so errors, diffs and warnings read the same everywhere. Each file is a Ghostty theme, so you can also try one with `theme = /path/to/flamingo`. To retune them, edit `generate.py` beside them and run it.
+  ```env
+  SSH_TINTS="kcmesh|161.35.226.162=flamingo,kiosk=pine,*=dusk"
+  ```
   Open a new shell after editing. If a session dies without resetting the color, run `printf '\e]111\a'`. `franklin doctor` warns if `~/.franklin.local.zsh` defines its own `ssh()`, which would override this.
 
 - **Disable MOTD**: To prevent the MOTD from showing on login, set `FRANKLIN_SHOW_MOTD=0` in `~/.franklin.local.zsh`.

@@ -274,7 +274,11 @@ fi
 # --- SSH Window Tint ---
 # Opt-in via config.env:
 #   SSH_TINTS="campfire=#2b303b:#8a93a6,kcmesh|161.35.226.162=#4a1212:#e75351,*=#2a2140:#8b7a9f"
-# Each entry is names=#tint[:#accent]; `|` separates names for one host.
+# Each entry is names=#tint[:#accent] or names=<theme>; `|` separates names
+# for one host. A theme is a file in franklin/config/ssh-themes (Campfire with
+# its neutrals hued toward the server: flamingo, pine, amber, sage, mauve,
+# dusk): the whole palette follows the host, and the file supplies the tint
+# and the accent.
 # While ssh is connected, the terminal background (OSC 11) takes the tint of
 # the destination; it is reset (OSC 111) on disconnect. A name also matches
 # its first label, so `campfire` covers campfire.local; `*` covers every other
@@ -283,19 +287,30 @@ fi
 # the prompt's hostname pill takes it, so the same config.env on every
 # machine keeps the window and the prompt in one color.
 if [[ -o interactive && -r "${FRANKLIN_CONFIG}/config.env" ]]; then
-    typeset -gA _franklin_ssh_tints _franklin_ssh_accents
+    typeset -gA _franklin_ssh_tints _franklin_ssh_accents _franklin_ssh_themes
     () {
-        local line pair name
+        local line pair name tint accent theme
         for line in "${(@f)$(<"${FRANKLIN_CONFIG}/config.env")}"; do
             [[ $line == SSH_TINTS=* ]] || continue
             line=${${line#SSH_TINTS=}//[\"[:space:]]/}
             for pair in ${(s:,:)line}; do
-                [[ $pair =~ '^([^=]+)=(#[0-9a-fA-F]{6})(:(#[0-9a-fA-F]{6}))?$' ]] || continue
+                theme=
+                if [[ $pair =~ '^([^=]+)=(#[0-9a-fA-F]{6})(:(#[0-9a-fA-F]{6}))?$' ]]; then
+                    tint=$match[2] accent=$match[4]
+                elif [[ $pair =~ '^([^=]+)=([a-z0-9-]+)$' ]]; then
+                    theme="${FRANKLIN_ROOT}/franklin/config/ssh-themes/${match[2]}"
+                    [[ -r $theme ]] || continue
+                    tint=${${(M)${(f)"$(<$theme)"}:#background = *}#background = }
+                    accent=${${(M)${(f)"$(<$theme)"}:#\# pill-accent = *}#\# pill-accent = }
+                else
+                    continue
+                fi
                 for name in ${(s:|:)match[1]}; do
                     # `*` as a subscript means every element, so store it as .default
                     [[ $name == '*' ]] && name=.default
-                    _franklin_ssh_tints[$name]=$match[2]
-                    [[ -n $match[4] ]] && _franklin_ssh_accents[$name]=$match[4]
+                    _franklin_ssh_tints[$name]=$tint
+                    [[ -n $accent ]] && _franklin_ssh_accents[$name]=$accent
+                    [[ -n $theme ]] && _franklin_ssh_themes[$name]=$theme
                 done
             done
         done
@@ -318,16 +333,32 @@ if [[ -o interactive && -r "${FRANKLIN_CONFIG}/config.env" ]]; then
     fi
     if (( ${#_franklin_ssh_tints} )); then
         ssh() {
-            local host bg
+            local host bg theme line key
             # `ssh -G` resolves the destination through ~/.ssh/config without
             # connecting, so flags, user@host and remote commands all work.
             host=$(command ssh -G "$@" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')
             if [[ -n $host ]]; then
-                bg=${_franklin_ssh_tints[$host]:-${_franklin_ssh_tints[${host%%.*}]:-${_franklin_ssh_tints[.default]}}}
+                for key in $host ${host%%.*} .default; do
+                    bg=${_franklin_ssh_tints[$key]}
+                    [[ -n $bg ]] && { theme=${_franklin_ssh_themes[$key]}; break }
+                done
             fi
             [[ -n $bg ]] || { command ssh "$@"; return }
             printf '\e]11;%s\a' "$bg"
-            { command ssh "$@" } always { printf '\e]111\a' }
+            # A theme also sends the text color and the 16 palette colors
+            # (OSC 10 / OSC 4); OSC 110 / 104 put Campfire back
+            if [[ -n $theme ]]; then
+                for line in "${(@f)$(<$theme)}"; do
+                    case $line in
+                        foreground\ =\ *) printf '\e]10;%s\a' "${line#foreground = }" ;;
+                        palette\ =\ *) line=${line#palette = }; printf '\e]4;%s;%s\a' "${line%%=*}" "${line#*=}" ;;
+                    esac
+                done
+            fi
+            { command ssh "$@" } always {
+                printf '\e]111\a'
+                [[ -n $theme ]] && printf '\e]110\a\e]104\a'
+            }
         }
     fi
     unset _franklin_ssh_accents

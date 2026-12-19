@@ -639,7 +639,7 @@ echo "[ssh $*]"; exit 7
             capture_output=True,
             text=True,
             env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}",
-                 "FRANKLIN_CONFIG": str(cfg)},
+                 "FRANKLIN_CONFIG": str(cfg), "FRANKLIN_ROOT": str(FRANKLIN_ROOT.parent)},
         )
         return result.stdout
 
@@ -676,6 +676,20 @@ echo "[ssh $*]"; exit 7
         assert "\x1b]11;#4a1212\x07[ssh kcmesh]" in out
         assert "\x1b]11;#2a2140\x07[ssh elsewhere]" in out
 
+    def test_theme_entry_sends_palette_and_resets_it(self, tmp_path):
+        out = self._run(tmp_path, 'SSH_TINTS="kcmesh|161.35.226.162=flamingo,kiosk=nope"',
+                        "admin@161.35.226.162", "kiosk")
+        theme = (FRANKLIN_ROOT / "config" / "ssh-themes" / "flamingo").read_text()
+        bg = next(l.split(" = ")[1] for l in theme.splitlines() if l.startswith("background = "))
+        assert f"\x1b]11;{bg}\x07" in out
+        assert "\x1b]4;8;" in out and "\x1b]10;" in out
+        assert "[ssh admin@161.35.226.162]\n\x1b]111\x07\x1b]110\x07\x1b]104\x07 rc=7" in out
+        assert "[ssh kiosk]\n rc=7" in out  # unknown theme: entry skipped, untinted
+
+    def test_remote_pill_takes_theme_accent(self, tmp_path):
+        _, text = self._remote_prompt_config(tmp_path, 'SSH_TINTS="kcmesh=pine"', "kcmesh")
+        assert 'host_accent = "#75acaf"' in text
+
     def _remote_prompt_config(self, tmp_path, tints, host, ssh_connection="1.2.3.4 5 6.7.8.9 22"):
         """Source the tint section as an ssh login shell on `host`; return the starship config it picks."""
         if not shutil.which("zsh"):
@@ -688,7 +702,8 @@ echo "[ssh $*]"; exit 7
         cfg.mkdir()
         (cfg / "config.env").write_text(f"{tints}\n")
         base = (FRANKLIN_ROOT / "config" / "starship.toml")
-        env = {**os.environ, "FRANKLIN_CONFIG": str(cfg), "STARSHIP_CONFIG": str(base),
+        env = {**os.environ, "FRANKLIN_CONFIG": str(cfg), "FRANKLIN_ROOT": str(FRANKLIN_ROOT.parent),
+               "STARSHIP_CONFIG": str(base),
                "XDG_CACHE_HOME": str(tmp_path / "cache"), "SSH_CONNECTION": ssh_connection}
         # Twice: the second shell is nested and inherits the first one's STARSHIP_CONFIG
         script = f'HOST={host}; source section.zsh; zsh -f -i -c "HOST={host}; source section.zsh; print -r -- \\$STARSHIP_CONFIG"'
