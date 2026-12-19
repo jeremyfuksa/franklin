@@ -7,6 +7,14 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **The prompt shows which server you're on.** Over ssh, the hostname is a pill in that server's accent color: `SSH_TINTS` entries take an optional bright accent after the tint (`kcmesh=#4a1212:#e75351`), and with the same `config.env` on the server, its shell points starship at a copy of the config with that accent filled in (`~/.cache/franklin/starship.toml`), so the window tint and the pill match. `|` gives one entry several names (`kcmesh|161.35.226.162`), since a host reached by IP knows itself by name. Entries without an accent work as before.
+
+### Changed
+
+- **The prompt no longer shows the username**, over ssh or as root.
+
 ## [2.3.0] - 2026-12-15
 
 ### Added
