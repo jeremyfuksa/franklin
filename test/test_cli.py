@@ -1,3 +1,4 @@
+import pathlib
 """
 Franklin CLI Tests
 
@@ -664,6 +665,54 @@ echo "[ssh $*]"; exit 7
         out = self._run(tmp_path, "", "campfire")
         assert "ssh: command" in out
         assert "\x1b]11" not in out
+
+    def test_accents_and_aliases_keep_tints(self, tmp_path):
+        out = self._run(
+            tmp_path,
+            'SSH_TINTS="kcmesh|161.35.226.162=#4a1212:#e75351,*=#2a2140:#8b7a9f"',
+            "admin@161.35.226.162", "kcmesh", "elsewhere",
+        )
+        assert "\x1b]11;#4a1212\x07[ssh admin@161.35.226.162]" in out
+        assert "\x1b]11;#4a1212\x07[ssh kcmesh]" in out
+        assert "\x1b]11;#2a2140\x07[ssh elsewhere]" in out
+
+    def _remote_prompt_config(self, tmp_path, tints, host, ssh_connection="1.2.3.4 5 6.7.8.9 22"):
+        """Source the tint section as an ssh login shell on `host`; return the starship config it picks."""
+        if not shutil.which("zsh"):
+            pytest.skip("zsh not installed")
+        template = (FRANKLIN_ROOT / "templates" / "zshrc.zsh").read_text()
+        start = template.index("# --- SSH Window Tint ---")
+        section = template[start:template.index("# --- Local Overrides ---", start)]
+        (tmp_path / "section.zsh").write_text(section)
+        cfg = tmp_path / "cfg"
+        cfg.mkdir()
+        (cfg / "config.env").write_text(f"{tints}\n")
+        base = (FRANKLIN_ROOT / "config" / "starship.toml")
+        env = {**os.environ, "FRANKLIN_CONFIG": str(cfg), "STARSHIP_CONFIG": str(base),
+               "XDG_CACHE_HOME": str(tmp_path / "cache"), "SSH_CONNECTION": ssh_connection}
+        # Twice: the second shell is nested and inherits the first one's STARSHIP_CONFIG
+        script = f'HOST={host}; source section.zsh; zsh -f -i -c "HOST={host}; source section.zsh; print -r -- \\$STARSHIP_CONFIG"'
+        result = subprocess.run(["zsh", "-f", "-i", "-c", script], cwd=tmp_path,
+                                capture_output=True, text=True, env=env)
+        path = pathlib.Path(result.stdout.strip())
+        return path, path.read_text()
+
+    def test_remote_pill_takes_host_accent(self, tmp_path):
+        path, text = self._remote_prompt_config(
+            tmp_path, 'SSH_TINTS="kcmesh|161.35.226.162=#4a1212:#e75351,*=#2a2140:#8b7a9f"', "kcmesh")
+        assert path == tmp_path / "cache" / "franklin" / "starship.toml"
+        assert 'host_accent = "#e75351"' in text
+        assert "[hostname]" in text  # nested shell did not truncate its own source
+
+    def test_remote_pill_falls_back_to_default_accent(self, tmp_path):
+        _, text = self._remote_prompt_config(
+            tmp_path, 'SSH_TINTS="campfire=#2b303b:#8a93a6,*=#2a2140:#c46aa0"', "mt.example.net")
+        assert 'host_accent = "#c46aa0"' in text
+
+    def test_local_shell_keeps_base_prompt(self, tmp_path):
+        path, _ = self._remote_prompt_config(
+            tmp_path, 'SSH_TINTS="*=#2a2140:#8b7a9f"', "laptop", ssh_connection="")
+        assert path == FRANKLIN_ROOT / "config" / "starship.toml"
 
     def _doctor(self, local_config):
         import json

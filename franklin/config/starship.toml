@@ -10,7 +10,6 @@
 
 # General settings
 format = """
-$username\
 $hostname\
 $directory\
 $git_branch\
@@ -32,20 +31,22 @@ add_newline = false
 # cover those devices while still aborting on truly stuck filesystems.
 scan_timeout = 500
 
+palette = "franklin"
+
+[palettes.franklin]
+# Replaced per host by the zshrc (sed on this exact line): keep it one line.
+host_accent = "#8b7a9f"
+
 [character]
 success_symbol = "[❯](bold green)"
 error_symbol = "[❯](bold red)"
 
-[username]
-style_user = "bold blue"
-style_root = "bold red"
-format = "[$user]($style) "
-disabled = false
-show_always = false
-
 [hostname]
+# A pill in this host's accent (palette entry host_accent). On a host reached
+# over ssh, Franklin's zshrc swaps in the accent from SSH_TINTS in config.env,
+# the bright partner of the window tint; Dusk is the fallback.
 ssh_only = true
-format = "[@$hostname](bold yellow) "
+format = "[](fg:host_accent)[ $hostname](bold fg:#1c1f26 bg:host_accent)[](fg:host_accent) "
 disabled = false
 
 [directory]

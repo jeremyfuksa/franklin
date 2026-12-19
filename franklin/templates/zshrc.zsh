@@ -272,45 +272,65 @@ if [ -f "${HOME}/.local/bin/uv" ]; then
 fi
 
 # --- SSH Window Tint ---
-# Opt-in via config.env: SSH_TINTS="campfire=#22262d,kiosk=#10222b,*=#1f1a2b"
-# While ssh is connected, the terminal background (OSC 11) takes the color of
+# Opt-in via config.env:
+#   SSH_TINTS="campfire=#2b303b:#8a93a6,kcmesh|161.35.226.162=#4a1212:#e75351,*=#2a2140:#8b7a9f"
+# Each entry is names=#tint[:#accent]; `|` separates names for one host.
+# While ssh is connected, the terminal background (OSC 11) takes the tint of
 # the destination; it is reset (OSC 111) on disconnect. A name also matches
 # its first label, so `campfire` covers campfire.local; `*` covers every other
-# host (omit it to leave them untinted). Hex colors only: keep them dark.
+# host (omit it to leave them untinted). Hex colors only: keep tints dark.
+# The accent is the bright partner of the tint: on a host reached over ssh,
+# the prompt's hostname pill takes it, so the same config.env on every
+# machine keeps the window and the prompt in one color.
 if [[ -o interactive && -r "${FRANKLIN_CONFIG}/config.env" ]]; then
-    typeset -gA _franklin_ssh_tints
-    typeset -g _franklin_ssh_tint_default=
+    typeset -gA _franklin_ssh_tints _franklin_ssh_accents
     () {
-        local line pair
+        local line pair name
         for line in "${(@f)$(<"${FRANKLIN_CONFIG}/config.env")}"; do
             [[ $line == SSH_TINTS=* ]] || continue
             line=${${line#SSH_TINTS=}//[\"[:space:]]/}
             for pair in ${(s:,:)line}; do
-                [[ $pair =~ '^([^=]+)=(#[0-9a-fA-F]{6})$' ]] || continue
-                if [[ $match[1] == '*' ]]; then
-                    _franklin_ssh_tint_default=$match[2]
-                else
-                    _franklin_ssh_tints[$match[1]]=$match[2]
-                fi
+                [[ $pair =~ '^([^=]+)=(#[0-9a-fA-F]{6})(:(#[0-9a-fA-F]{6}))?$' ]] || continue
+                for name in ${(s:|:)match[1]}; do
+                    # `*` as a subscript means every element, so store it as .default
+                    [[ $name == '*' ]] && name=.default
+                    _franklin_ssh_tints[$name]=$match[2]
+                    [[ -n $match[4] ]] && _franklin_ssh_accents[$name]=$match[4]
+                done
             done
         done
     }
-    if (( ${#_franklin_ssh_tints} )) || [[ -n $_franklin_ssh_tint_default ]]; then
+    # On a host reached over ssh, color the prompt's hostname pill with this
+    # host's accent: starship can't read colors from the environment, so
+    # point it at a copy of its config with the palette entry filled in.
+    if [[ -n $SSH_CONNECTION ]]; then
+        () {
+            local accent=${_franklin_ssh_accents[$HOST]:-${_franklin_ssh_accents[${HOST%%.*}]:-${_franklin_ssh_accents[.default]}}}
+            local base="${STARSHIP_CONFIG:-${HOME}/.config/starship.toml}"
+            local out="${XDG_CACHE_HOME:-${HOME}/.cache}/franklin/starship.toml"
+            # A nested shell inherits STARSHIP_CONFIG=$out, already written
+            [[ $base == $out ]] && return
+            [[ -n $accent && -r $base ]] || return
+            mkdir -p "${out:h}" &&
+                sed "s/^host_accent = .*/host_accent = \"${accent}\"/" "$base" >| "$out" &&
+                export STARSHIP_CONFIG="$out"
+        }
+    fi
+    if (( ${#_franklin_ssh_tints} )); then
         ssh() {
             local host bg
             # `ssh -G` resolves the destination through ~/.ssh/config without
             # connecting, so flags, user@host and remote commands all work.
             host=$(command ssh -G "$@" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')
             if [[ -n $host ]]; then
-                bg=${_franklin_ssh_tints[$host]:-${_franklin_ssh_tints[${host%%.*}]:-$_franklin_ssh_tint_default}}
+                bg=${_franklin_ssh_tints[$host]:-${_franklin_ssh_tints[${host%%.*}]:-${_franklin_ssh_tints[.default]}}}
             fi
             [[ -n $bg ]] || { command ssh "$@"; return }
             printf '\e]11;%s\a' "$bg"
             { command ssh "$@" } always { printf '\e]111\a' }
         }
-    else
-        unset _franklin_ssh_tints _franklin_ssh_tint_default
     fi
+    unset _franklin_ssh_accents
 fi
 
 # --- Local Overrides ---

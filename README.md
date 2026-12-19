@@ -115,9 +115,11 @@ The prompt is powered by [Starship](https://starship.rs/). You can customize it 
   ```
 
 - **SSH Window Tint**: To tell terminal windows apart by server, give hosts a background color in `~/.config/franklin/config.env`. While `ssh` is connected the window takes that color, and it resets when you disconnect. In Ghostty the title bar follows it too. A name also matches its first label (`campfire` covers `campfire.local`); `*` colors every other host, or leave it out to keep them untinted. Use dark hex colors: the Campfire palette swatches are too light for a background.
+
+  Each entry can also carry an accent after a colon, the bright partner of the tint. Put the same `SSH_TINTS` line in `config.env` on the servers too: there the prompt shows the hostname as a pill in that server's accent, so the window and the prompt match. List several names for one host with `|`, for when you reach a host by IP but it knows itself by name.
   ```env
   # ~/.config/franklin/config.env
-  SSH_TINTS="campfire=#22262d,kiosk=#10222b,*=#1f1a2b"
+  SSH_TINTS="campfire=#2b303b:#8a93a6,kcmesh|161.35.226.162=#4a1212:#e75351,*=#2a2140:#8b7a9f"
   ```
   Open a new shell after editing. If a session dies without resetting the color, run `printf '\e]111\a'`. `franklin doctor` warns if `~/.franklin.local.zsh` defines its own `ssh()`, which would override this.
 
