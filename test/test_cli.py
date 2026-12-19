@@ -755,7 +755,7 @@ echo "[ssh $*]"; exit 7
     def test_remote_pill_takes_host_accent(self, tmp_path):
         path, text = self._remote_prompt_config(
             tmp_path, 'SSH_TINTS="kcmesh|161.35.226.162=#4a1212:#e75351,*=#2a2140:#8b7a9f"', "kcmesh")
-        assert path == tmp_path / "cache" / "franklin" / "starship.toml"
+        assert path == tmp_path / "cache" / "franklin" / "starship-e75351-.toml"
         assert 'host_accent = "#e75351"' in text
         assert "[hostname]" in text  # nested shell did not truncate its own source
 
@@ -768,6 +768,32 @@ echo "[ssh $*]"; exit 7
         path, _ = self._remote_prompt_config(
             tmp_path, 'SSH_TINTS="*=#2a2140:#8b7a9f"', "laptop", ssh_connection="")
         assert path == FRANKLIN_ROOT / "config" / "starship.toml"
+
+    def test_project_pill_follows_cd(self, tmp_path):
+        """The repo pill takes PROJECT_COLORS by repo folder name, and changes on cd."""
+        if not shutil.which("zsh") or not shutil.which("git"):
+            pytest.skip("zsh or git not installed")
+        template = (FRANKLIN_ROOT / "templates" / "zshrc.zsh").read_text()
+        start = template.index("# --- SSH Window Tint ---")
+        (tmp_path / "section.zsh").write_text(
+            template[start:template.index("# --- Local Overrides ---", start)])
+        cfg = tmp_path / "cfg"
+        cfg.mkdir()
+        (cfg / "config.env").write_text('PROJECT_COLORS="mine=#f9c574"\n')
+        for repo in ("mine", "other"):
+            subprocess.run(["git", "init", "-q", str(tmp_path / repo)], check=True)
+        (tmp_path / "mine" / "src").mkdir()
+        env = {**os.environ, "FRANKLIN_CONFIG": str(cfg), "FRANKLIN_ROOT": str(FRANKLIN_ROOT.parent),
+               "STARSHIP_CONFIG": str(FRANKLIN_ROOT / "config" / "starship.toml"),
+               "XDG_CACHE_HOME": str(tmp_path / "cache"), "SSH_CONNECTION": ""}
+        script = ('source section.zsh; print -r -- $STARSHIP_CONFIG; cd mine/src; '
+                  'print -r -- $STARSHIP_CONFIG; cd ../../other; print -r -- $STARSHIP_CONFIG')
+        out = subprocess.run(["zsh", "-f", "-i", "-c", script], cwd=tmp_path,
+                             capture_output=True, text=True, env=env).stdout.split()
+        base = str(FRANKLIN_ROOT / "config" / "starship.toml")
+        mine = tmp_path / "cache" / "franklin" / "starship--f9c574.toml"
+        assert out == [base, str(mine), base]
+        assert 'project_accent = "#f9c574"' in mine.read_text()
 
     def _doctor(self, local_config):
         import json
