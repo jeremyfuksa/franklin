@@ -432,6 +432,16 @@ def load_motd_color() -> Tuple[str, Dict[str, str]]:
     synthesized via HLS shifts so the MOTD layout still has visual hierarchy.
     Unknown names fall back to DEFAULT_CAMPFIRE_COLOR.
     """
+    # Over ssh, the zshrc exports this server's accent from SSH_TINTS (the
+    # prompt pill's color), so the banner matches the window and the pill. A
+    # named Campfire color keeps its curated variants.
+    accent = os.environ.get("FRANKLIN_HOST_ACCENT", "")
+    if _HEX_COLOR_RE.match(accent):
+        for name, variants in CAMPFIRE_COLORS.items():
+            if variants["base"].lower() == accent.lower():
+                return name, variants
+        return "custom", _derive_variants(accent)
+
     color_name = DEFAULT_CAMPFIRE_COLOR
     color_hex: Optional[str] = None
 
