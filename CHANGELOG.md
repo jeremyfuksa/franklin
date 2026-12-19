@@ -9,6 +9,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Repo pill in the prompt.** Inside a git repo, the repo's name is a pill (starship `repo_root_format`), colored per project from `PROJECT_COLORS` in `config.env` (`repo=#hex`, by repo folder name) and Stone otherwise, so each split shows its project without retinting the window. The repo is looked up on `cd`; each host/project color pair gets one cached starship config (`~/.cache/franklin/starship-<host>-<project>.toml`), which the ssh hostname pill now shares.
 - **The MOTD flags containers in trouble.** It lists every Docker container (`docker ps -a`): crashed (non-zero exit), restarting, dead, paused and unhealthy ones show in red with `✗` and their state, instead of silently dropping off the list. Clean exits and never-started containers are left out as one-shot jobs.
 - **Uptime and load in the MOTD header**, between the host and the version; dropped rather than wrapped when a long hostname leaves no room.
 - **Labeled Disk and RAM bars** on the stats line, amber from 80% and red from 90%.

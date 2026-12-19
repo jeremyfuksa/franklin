@@ -127,6 +127,12 @@ The prompt is powered by [Starship](https://starship.rs/). You can customize it 
   ```
   Open a new shell after editing. If a session dies without resetting the color, run `printf '\e]111\a'`. `franklin doctor` warns if `~/.franklin.local.zsh` defines its own `ssh()`, which would override this.
 
+- **Repo Pill**: Inside a git repo, the prompt shows the repo's name as a pill, so each split shows its project at a glance. Give projects their own colors in `~/.config/franklin/config.env`, keyed by the repo folder's name; other repos get a neutral pill. The repo is looked up when you `cd`, not on every prompt.
+  ```env
+  # ~/.config/franklin/config.env
+  PROJECT_COLORS="jeremyfuksa.com=#f9c574,bearpaw=#8fb14b"
+  ```
+
 - **Disable MOTD**: To prevent the MOTD from showing on login, set `FRANKLIN_SHOW_MOTD=0` in `~/.franklin.local.zsh`.
 
 ### Advanced Configuration

@@ -315,23 +315,12 @@ if [[ -o interactive && -r "${FRANKLIN_CONFIG}/config.env" ]]; then
             done
         done
     }
-    # On a host reached over ssh, color the prompt's hostname pill with this
-    # host's accent: starship can't read colors from the environment, so
-    # point it at a copy of its config with the palette entry filled in.
+    # On a host reached over ssh, this host's accent colors the prompt's
+    # hostname pill (see Prompt Colors below) and the MOTD banner.
     if [[ -n $SSH_CONNECTION ]]; then
         () {
             local accent=${_franklin_ssh_accents[$HOST]:-${_franklin_ssh_accents[${HOST%%.*}]:-${_franklin_ssh_accents[.default]}}}
-            local base="${STARSHIP_CONFIG:-${HOME}/.config/starship.toml}"
-            local out="${XDG_CACHE_HOME:-${HOME}/.cache}/franklin/starship.toml"
-            [[ -n $accent ]] || return
-            # The MOTD draws its banner in this color too
-            export FRANKLIN_HOST_ACCENT=$accent
-            # A nested shell inherits STARSHIP_CONFIG=$out, already written
-            [[ $base == $out ]] && return
-            [[ -r $base ]] || return
-            mkdir -p "${out:h}" &&
-                sed "s/^host_accent = .*/host_accent = \"${accent}\"/" "$base" >| "$out" &&
-                export STARSHIP_CONFIG="$out"
+            [[ -n $accent ]] && export FRANKLIN_HOST_ACCENT=$accent
         }
     fi
     if (( ${#_franklin_ssh_tints} )); then
@@ -365,6 +354,62 @@ if [[ -o interactive && -r "${FRANKLIN_CONFIG}/config.env" ]]; then
         }
     fi
     unset _franklin_ssh_accents
+fi
+
+# --- Prompt Colors ---
+# Two pills take their color from the environment: the hostname over ssh
+# (FRANKLIN_HOST_ACCENT, above) and the git repo's name, from PROJECT_COLORS
+# in config.env, keyed by the repo folder's name:
+#   PROJECT_COLORS="jeremyfuksa.com=#f9c574,bearpaw=#8fb14b"
+# Other repos keep the config's default (Stone). Starship can't read colors
+# from the environment, so each color pair gets a copy of its config with the
+# palette filled in, cached and reused; the repo is looked up on cd, not on
+# every prompt.
+if [[ -o interactive ]]; then
+    typeset -gA _franklin_project_colors
+    typeset -g _franklin_starship_cache="${XDG_CACHE_HOME:-${HOME}/.cache}/franklin"
+    typeset -g _franklin_starship_base="${STARSHIP_CONFIG:-${HOME}/.config/starship.toml}"
+    # A nested shell inherits STARSHIP_CONFIG pointing into the cache
+    [[ $_franklin_starship_base == $_franklin_starship_cache/* ]] &&
+        _franklin_starship_base="${HOME}/.config/starship.toml"
+    if [[ -r "${FRANKLIN_CONFIG}/config.env" ]]; then
+        () {
+            local line pair
+            for line in "${(@f)$(<"${FRANKLIN_CONFIG}/config.env")}"; do
+                [[ $line == PROJECT_COLORS=* ]] || continue
+                line=${${line#PROJECT_COLORS=}//[\"[:space:]]/}
+                for pair in ${(s:,:)line}; do
+                    [[ $pair =~ '^([^=]+)=(#[0-9a-fA-F]{6})$' ]] &&
+                        _franklin_project_colors[$match[1]]=$match[2]
+                done
+            done
+        }
+    fi
+    _franklin_prompt_colors() {
+        local host=$FRANKLIN_HOST_ACCENT project= top out
+        local -a edits
+        if (( ${#_franklin_project_colors} )) && top=$(git rev-parse --show-toplevel 2>/dev/null); then
+            project=${_franklin_project_colors[${top:t}]}
+        fi
+        if [[ -z $host && -z $project ]]; then
+            [[ $STARSHIP_CONFIG == $_franklin_starship_cache/* ]] && export STARSHIP_CONFIG=$_franklin_starship_base
+            return
+        fi
+        out="$_franklin_starship_cache/starship-${host#\#}-${project#\#}.toml"
+        if [[ ! $out -nt $_franklin_starship_base ]]; then
+            [[ -r $_franklin_starship_base ]] || return
+            [[ -n $host ]] && edits+=(-e "s/^host_accent = .*/host_accent = \"${host}\"/")
+            [[ -n $project ]] && edits+=(-e "s/^project_accent = .*/project_accent = \"${project}\"/")
+            # Write aside and rename, so a shell starting alongside never reads half a file
+            mkdir -p "$_franklin_starship_cache" &&
+                sed "${edits[@]}" "$_franklin_starship_base" >| "$out.$$" &&
+                mv -f "$out.$$" "$out" || return
+        fi
+        export STARSHIP_CONFIG=$out
+    }
+    autoload -Uz add-zsh-hook
+    add-zsh-hook chpwd _franklin_prompt_colors
+    _franklin_prompt_colors
 fi
 
 # --- Local Overrides ---

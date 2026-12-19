@@ -34,8 +34,10 @@ scan_timeout = 500
 palette = "franklin"
 
 [palettes.franklin]
-# Replaced per host by the zshrc (sed on this exact line): keep it one line.
+# Replaced per host and per repo by the zshrc (sed on these exact lines):
+# keep each on one line.
 host_accent = "#8b7a9f"
+project_accent = "#747b8a"
 
 [character]
 success_symbol = "[❯](bold green)"
@@ -54,6 +56,11 @@ truncation_length = 3
 truncate_to_repo = true
 format = "[$path]($style)[$read_only]($read_only_style) "
 style = "bold cyan"
+# Inside a git repo, its name is a pill in the repo's color (palette entry
+# project_accent; PROJECT_COLORS in config.env), so each split shows its project
+# (starship uses repo_root_format only when repo_root_style is set)
+repo_root_style = "bold fg:#1c1f26 bg:project_accent"
+repo_root_format = "[$before_root_path]($before_repo_root_style)[](fg:project_accent)[ $repo_root](bold fg:#1c1f26 bg:project_accent)[](fg:project_accent)[$path]($style)[$read_only]($read_only_style) "
 read_only = " 🔒"
 
 [git_branch]
