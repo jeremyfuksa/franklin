@@ -331,6 +331,24 @@ class TestMOTD:
         assert colors["dark"].lower() != "#3e4f66"  # Cello's dark
         assert colors["light"].lower() != "#acbbcc"  # Cello's light
 
+    def test_load_motd_color_follows_host_accent(self, tmp_path, monkeypatch):
+        """Over ssh the banner takes the server's accent, over config.env's color."""
+        import lib.constants as const
+        import lib.motd as motd
+
+        cfg = tmp_path / "config.env"
+        cfg.write_text('MOTD_COLOR_NAME="Dusk"\nMOTD_COLOR="#8b7a9f"\n')
+        monkeypatch.setattr(const, "CONFIG_FILE", cfg)
+        monkeypatch.setattr(motd, "CONFIG_FILE", cfg)
+
+        monkeypatch.setenv("FRANKLIN_HOST_ACCENT", "#e75351")
+        assert motd.load_motd_color() == ("Flamingo", const.CAMPFIRE_COLORS["Flamingo"])
+        monkeypatch.setenv("FRANKLIN_HOST_ACCENT", "#75acaf")
+        name, colors = motd.load_motd_color()
+        assert name == "custom" and colors["base"] == "#75acaf"
+        monkeypatch.setenv("FRANKLIN_HOST_ACCENT", "garbage")
+        assert motd.load_motd_color()[0] == "Dusk"
+
     def test_load_motd_color_unknown_name_falls_back(self, tmp_path, monkeypatch):
         """Unknown color names without a valid hex must fall back to the default."""
         import lib.constants as const

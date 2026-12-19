@@ -323,9 +323,12 @@ if [[ -o interactive && -r "${FRANKLIN_CONFIG}/config.env" ]]; then
             local accent=${_franklin_ssh_accents[$HOST]:-${_franklin_ssh_accents[${HOST%%.*}]:-${_franklin_ssh_accents[.default]}}}
             local base="${STARSHIP_CONFIG:-${HOME}/.config/starship.toml}"
             local out="${XDG_CACHE_HOME:-${HOME}/.cache}/franklin/starship.toml"
+            [[ -n $accent ]] || return
+            # The MOTD draws its banner in this color too
+            export FRANKLIN_HOST_ACCENT=$accent
             # A nested shell inherits STARSHIP_CONFIG=$out, already written
             [[ $base == $out ]] && return
-            [[ -n $accent && -r $base ]] || return
+            [[ -r $base ]] || return
             mkdir -p "${out:h}" &&
                 sed "s/^host_accent = .*/host_accent = \"${accent}\"/" "$base" >| "$out" &&
                 export STARSHIP_CONFIG="$out"
