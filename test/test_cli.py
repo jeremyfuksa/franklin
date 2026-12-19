@@ -273,16 +273,38 @@ class TestMOTD:
         from lib.motd import format_bytes_pair
 
         used, total = format_bytes_pair(8 * 1024**3, 16 * 1024**3)
-        assert used == "8G"
-        assert total == "16G"
+        assert used == "8.0G"
+        assert total == "16.0G"
+
+    def test_format_bytes_pair_keeps_a_decimal(self):
+        """Under 1G in use on a multi-GiB box must not round to 0G (mt showed 'RAM 0G/4G')."""
+        from lib.motd import format_bytes_pair
+
+        assert format_bytes_pair(0.4 * 1024**3, 3.8 * 1024**3) == ("0.4G", "3.8G")
 
     def test_create_progress_bar(self):
         """Test progress bar generation."""
         from lib.motd import create_progress_bar
         
-        bar = create_progress_bar(50, width=10)
-        assert "|" in bar
-        assert "█" in bar or "░" in bar
+        assert create_progress_bar(50, width=10) == "█████░░░░░"
+
+    def test_usage_color_thresholds(self):
+        from lib.motd import usage_color
+        from lib.constants import UI_ERROR_COLOR, UI_WARNING_COLOR
+
+        assert usage_color(79, "#aaaaaa") == "#aaaaaa"
+        assert usage_color(80, "#aaaaaa") == UI_WARNING_COLOR
+        assert usage_color(90, "#aaaaaa") == UI_ERROR_COLOR
+
+    def test_container_problem(self):
+        from lib.motd import container_problem
+
+        assert container_problem("running", "Up 3 days (healthy)") is None
+        assert container_problem("running", "Up 3 days (unhealthy)") == "unhealthy"
+        assert container_problem("exited", "Exited (137) 2 hours ago") == "exited 137"
+        assert container_problem("exited", "Exited (0) 5 days ago") is None
+        assert container_problem("restarting", "Restarting (1) 4 seconds ago") == "restarting"
+        assert container_problem("created", "Created") is None
 
     def test_motd_lines_fit_width(self, capsys, monkeypatch):
         """No MOTD line may be wider than the terminal (the bottom border was width+1 and wrapped)."""
