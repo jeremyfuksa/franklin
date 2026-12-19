@@ -31,6 +31,9 @@ from .constants import (
     MOTD_MIN_WIDTH,
     CONFIG_FILE,
     GLYPH_ACTION,
+    GLYPH_ERROR,
+    UI_ERROR_COLOR,
+    UI_WARNING_COLOR,
 )
 
 
@@ -255,10 +258,19 @@ def get_os_version() -> str:
 
 
 def create_progress_bar(percent: float, width: int = 10) -> str:
-    """Create an ASCII progress bar."""
-    filled = int((percent / 100) * width)
+    """Create a block progress bar."""
+    filled = min(width, round((percent / 100) * width))
     empty = width - filled
-    return f"|{'█' * filled}{'░' * empty}|"
+    return f"{'█' * filled}{'░' * empty}"
+
+
+def usage_color(percent: float, normal: str) -> str:
+    """Bar color: amber from 80%, red from 90%; these stay put on every SSH theme."""
+    if percent >= 90:
+        return UI_ERROR_COLOR
+    if percent >= 80:
+        return UI_WARNING_COLOR
+    return normal
 
 
 def format_bytes_pair(used: float, total: float) -> Tuple[str, str]:
@@ -269,7 +281,7 @@ def format_bytes_pair(used: float, total: float) -> Tuple[str, str]:
     """
     if total < 1024**3:
         return f"{used / (1024**2):.0f}M", f"{total / (1024**2):.0f}M"
-    return f"{used / (1024**3):.0f}G", f"{total / (1024**3):.0f}G"
+    return f"{used / (1024**3):.1f}G", f"{total / (1024**3):.1f}G"
 
 
 def get_disk_stats() -> Tuple[str, float, str, str]:
@@ -279,34 +291,74 @@ def get_disk_stats() -> Tuple[str, float, str, str]:
         percent = (disk.used / disk.total) * 100
         used, total = format_bytes_pair(disk.used, disk.total)
 
-        bar = create_progress_bar(percent)
+        bar = create_progress_bar(percent, width=6)
         return bar, percent, used, total
     except (OSError, ZeroDivisionError):
-        return "|??????????|", 0, "??", "??"
+        return "??????", 0, "??", "??"
 
 
-def get_memory_stats() -> Tuple[str, str]:
-    """Get memory usage statistics."""
+def get_memory_stats() -> Tuple[str, float, str, str]:
+    """Get memory usage statistics; in use is total minus available, so cache isn't counted."""
     try:
         mem = psutil.virtual_memory()
-        return format_bytes_pair(mem.used, mem.total)
-    except (psutil.Error, OSError):
-        return "??", "??"
+        in_use = mem.total - mem.available
+        percent = (in_use / mem.total) * 100
+        used, total = format_bytes_pair(in_use, mem.total)
+        return create_progress_bar(percent, width=6), percent, used, total
+    except (psutil.Error, OSError, ZeroDivisionError):
+        return "??????", 0, "??", "??"
 
 
-def get_docker_containers() -> List[str]:
-    """Get list of running Docker containers (empty if Docker is unavailable)."""
+def get_uptime_load() -> str:
+    """Uptime and 1-minute load, e.g. 'up 12d 4h · load 0.21'; empty if unavailable."""
+    try:
+        secs = int(time.time() - psutil.boot_time())
+        days, hours, mins = secs // 86400, secs % 86400 // 3600, secs % 3600 // 60
+        up = f"{days}d {hours}h" if days else f"{hours}h {mins}m"
+        return f"up {up} · load {os.getloadavg()[0]:.2f}"
+    except (psutil.Error, OSError, AttributeError):
+        return ""
+
+
+def container_problem(state: str, status: str) -> Optional[str]:
+    """What is wrong with a container, or None if it is fine.
+
+    Running and healthy is fine; so are clean exits (code 0) and never-started
+    containers, which are one-shot jobs rather than failures.
+    """
+    if state == "running":
+        return "unhealthy" if "(unhealthy)" in status else None
+    if state == "exited":
+        code = re.search(r"Exited \((\d+)\)", status)
+        return f"exited {code.group(1)}" if code and code.group(1) != "0" else None
+    if state in ("restarting", "dead", "paused"):
+        return state
+    return None
+
+
+def get_docker_containers() -> List[Tuple[str, Optional[str]]]:
+    """All Docker containers worth listing as (name, problem); empty if Docker is unavailable.
+
+    Includes stopped ones, so a crashed container shows up in red instead of
+    vanishing from the list.
+    """
     try:
         result = subprocess.run(
-            ["docker", "ps", "--format", "{{.Names}}"],
+            ["docker", "ps", "-a", "--format", "{{.Names}}\t{{.State}}\t{{.Status}}"],
             capture_output=True,
             text=True,
             check=True,
             timeout=2,
         )
-        containers = [
-            name.strip() for name in result.stdout.strip().split("\n") if name.strip()
-        ]
+        containers = []
+        for line in result.stdout.strip().split("\n"):
+            name, _, rest = line.strip().partition("\t")
+            state, _, status = rest.partition("\t")
+            if not name:
+                continue
+            problem = container_problem(state, status)
+            if state == "running" or problem:
+                containers.append((name, problem))
         return containers
     except (
         FileNotFoundError,
@@ -401,11 +453,16 @@ def get_system_services() -> List[str]:
 
 
 def format_grid(
-    items: List[str], width: int, color: str, max_item_width: int = 22
+    items: List[str], width: int, color: str, max_item_width: int = 22,
+    problems: Optional[Dict[str, str]] = None,
 ) -> List[Text]:
-    """Format items in a grid layout with color."""
+    """Format items in a grid layout with color; items in `problems` show red with their trouble."""
     if not items:
         return []
+    problems = problems or {}
+    labels = {item: f"{item} ({problems[item]})" if item in problems else item for item in items}
+    # Widen the columns to the longest label so a flagged item can't push its row out of line
+    max_item_width = max(max_item_width, max(len(label) for label in labels.values()) + 4)
 
     items_per_line = max(1, (width - 1) // max_item_width)
 
@@ -414,8 +471,12 @@ def format_grid(
         chunk = items[i : i + items_per_line]
         line = Text()
         for item in chunk:
-            line.append(f" {GLYPH_ACTION} ", style=color)
-            line.append(f"{item:<{max_item_width - 4}} ", style=color)
+            if item in problems:
+                line.append(f" {GLYPH_ERROR} ", style=UI_ERROR_COLOR)
+                line.append(f"{labels[item]:<{max_item_width - 4}} ", style=UI_ERROR_COLOR)
+            else:
+                line.append(f" {GLYPH_ACTION} ", style=color)
+                line.append(f"{item:<{max_item_width - 4}} ", style=color)
         lines.append(line)
 
     return lines
@@ -474,8 +535,8 @@ def render_motd(width: Optional[int] = None) -> None:
 
     Displays:
     - Hostname and IP address
-    - System stats (disk, RAM, OS version)
-    - Running Docker containers (if Docker is available)
+    - Uptime and load, system stats (disk, RAM, OS version)
+    - Docker containers, with stopped or unhealthy ones in red
     - Monitored services (configured in ~/.config/franklin/config.env)
 
     To monitor custom services, add to your config file:
@@ -505,7 +566,8 @@ def render_motd(width: Optional[int] = None) -> None:
     os_version = get_os_version()
 
     disk_bar, disk_pct, disk_used, disk_total = get_disk_stats()
-    mem_used, mem_total = get_memory_stats()
+    mem_bar, mem_pct, mem_used, mem_total = get_memory_stats()
+    uptime_load = get_uptime_load()
 
     containers = get_docker_containers()
     services = get_system_services()
@@ -521,12 +583,15 @@ def render_motd(width: Optional[int] = None) -> None:
     header_line.append(" > ", style="white")
     header_line.append(f"{hostname} ({ip})", style=light)
 
-    # Right-align version in base color
+    # Uptime and load ride in the header when they fit; the version is
+    # right-aligned (+1 for the emoji's double width).
     version_text = f"🐢 {version}"
     current_len = len(f" > {hostname} ({ip})")
-    # -1 for emoji width; clamp so long hostnames degrade to a single space
-    # instead of a negative repeat count silently deleting the separator.
-    padding = max(1, width - current_len - len(version_text) - 1)
+    extra = f"  {uptime_load}" if uptime_load else ""
+    if current_len + len(extra) + 1 + len(version_text) + 1 > width:
+        extra = ""
+    header_line.append(extra, style=base)
+    padding = max(1, width - current_len - len(extra) - len(version_text) - 1)
     header_line.append(" " * padding)
     header_line.append(version_text, style=base)
 
@@ -535,20 +600,22 @@ def render_motd(width: Optional[int] = None) -> None:
     # Middle border (dark)
     console.print(hr, style=dark)
 
-    # Stats line with varied colors
+    # Stats line: labeled Disk and RAM bars (amber from 80%, red from 90%),
+    # OS right-aligned when it fits.
     stats_line = Text()
-    stats_line.append("  ", style=base)
-    stats_line.append(disk_bar, style=light)
-    stats_line.append(f" {disk_pct:.0f}% {disk_used}/{disk_total}", style=base)
-    stats_line.append("               ", style=base)
-    stats_line.append("RAM ", style=light)
-    stats_line.append(f"{mem_used}/{mem_total}", style=base)
-
-    # Right-align OS version
-    stats_text = f"  {disk_bar} {disk_pct:.0f}% {disk_used}/{disk_total}               RAM {mem_used}/{mem_total}"
-    os_padding = max(1, width - len(stats_text) - len(os_version))
-    stats_line.append(" " * os_padding)
-    stats_line.append(os_version, style=light)
+    stats_len = 0
+    for label, bar, pct, used, total, gap in (
+        ("Disk", disk_bar, disk_pct, disk_used, disk_total, ""),
+        ("RAM", mem_bar, mem_pct, mem_used, mem_total, "   "),
+    ):
+        stats_line.append(f"{gap}  {label} " if not gap else f"{gap}{label} ", style=light)
+        stats_line.append(bar, style=usage_color(pct, light))
+        figures = f" {pct:3.0f}% {used}/{total}"
+        stats_line.append(figures, style=base)
+        stats_len += len(f"{gap}  {label} " if not gap else f"{gap}{label} ") + len(bar) + len(figures)
+    if stats_len + 1 + len(os_version) <= width:
+        stats_line.append(" " * (width - stats_len - len(os_version)))
+        stats_line.append(os_version, style=light)
 
     console.print(stats_line)
 
@@ -567,7 +634,9 @@ def render_motd(width: Optional[int] = None) -> None:
     if containers:
         console.print()
         console.print(" Docker Containers:", style=base)
-        for line in format_grid(containers, width, light):
+        names = [name for name, _ in containers]
+        problems = {name: problem for name, problem in containers if problem}
+        for line in format_grid(names, width, light, problems=problems):
             console.print(line)
 
     # Services section (if any)
