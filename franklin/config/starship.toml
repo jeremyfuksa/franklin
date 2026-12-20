@@ -18,6 +18,8 @@ $python\
 $nodejs\
 $rust\
 $golang\
+$jobs\
+$status\
 $cmd_duration\
 $line_break\
 $character"""
@@ -105,6 +107,12 @@ style = "bold red"
 format = "[$symbol($version )]($style)"
 symbol = "🐹 "
 style = "bold cyan"
+
+# Exit code of a failed command (the red ❯ says it failed; this says how)
+[status]
+disabled = false
+format = "[✘ $status]($style) "
+style = "bold red"
 
 [cmd_duration]
 min_time = 500
